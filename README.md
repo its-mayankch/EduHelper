@@ -12,6 +12,22 @@ EduHelper is an AI learning assistant for students. It supports learning from up
 - **Progress tracking:** save topics, quiz history and chat history in SQLite.
 - **Offline mode:** try DSA quizzes, a roadmap, resource links and extractive document retrieval without API keys.
 
+## Screenshots
+
+The following screenshots show the offline DSA demo with sample quiz results and progress.
+
+### Dashboard
+
+![EduHelper dashboard](docs/screenshots/dashboard.png)
+
+### Assessment results
+
+![Diagnostic assessment results with topic analysis](docs/screenshots/assessment.png)
+
+### Learning roadmap
+
+![Learning roadmap with completed topics](docs/screenshots/roadmap.png)
+
 ## Architecture
 
 ```mermaid
@@ -119,6 +135,7 @@ eduhelper/
 └── static/          # Frontend
 examples/            # Sample lecture notes
 tests/               # Backend and browser tests
+docs/screenshots/    # Application screenshots
 ```
 
 ## Tests
@@ -128,7 +145,15 @@ python -m unittest discover -s tests -v
 node --check eduhelper/static/app.js
 ```
 
-Backend tests cover quiz grading, roadmap persistence, PDF citations, session isolation, offline mode and mocked LLM tool routing. Live API calls require separate testing with provider credentials.
+Backend tests cover quiz grading, roadmap persistence, PDF citations, session isolation, offline mode and mocked LLM tool routing. GitHub Actions also runs a browser smoke test for the offline workflow. Live API calls require separate testing with provider credentials.
+
+To run the browser test locally:
+
+```bash
+pip install playwright
+python -m playwright install chromium
+python tests/browser_smoke.py
+```
 
 ## Limitations and future work
 
