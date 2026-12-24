@@ -4,6 +4,7 @@ EduHelper is an AI learning assistant for students. It supports learning from up
 
 ## Features
 
+- **User accounts:** register and sign in with email and password; JWT-based sessions keep each student’s learning records private to their account.
 - **Document-based learning:** upload searchable PDFs, TXT or Markdown files, generate notes and questions, and ask questions with source citations.
 - **Diagnostic assessment:** take quizzes of 15 or 20 questions, review answers and identify weak topics.
 - **Learning roadmap:** review, edit and approve a study plan. Mark topics as completed independently of quiz performance.
@@ -14,7 +15,7 @@ EduHelper is an AI learning assistant for students. It supports learning from up
 
 ## Screenshots
 
-The following screenshots show the offline DSA demo with sample quiz results and progress.
+The following screenshots show the offline DSA demo with sample quiz results and progress (before the addition of account authentication).
 
 ### Dashboard
 
@@ -33,10 +34,12 @@ The following screenshots show the offline DSA demo with sample quiz results and
 ```mermaid
 flowchart TD
     UI[Student dashboard] --> API[FastAPI]
-    API --> A[Assessment and roadmap]
-    API --> D[Document processing]
-    API --> T[Tutor router]
-    API --> S[Resource search]
+    API --> AUTH[JWT authentication]
+    AUTH --> DB[(SQLite)]
+    AUTH --> A[Assessment and roadmap]
+    AUTH --> D[Document processing]
+    AUTH --> T[Tutor router]
+    AUTH --> S[Resource search]
     T --> D
     T --> S
     T --> M[Student profile]
@@ -44,7 +47,7 @@ flowchart TD
     D --> L
     T --> L
     S --> W[Tavily API]
-    A --> DB[(SQLite)]
+    A --> DB
     D --> DB
     T --> DB
     M --> DB
@@ -64,6 +67,7 @@ For document retrieval, PyMuPDF extracts text and preserves page numbers. Text i
 | Document retrieval | PyMuPDF, scikit-learn TF-IDF; optional dense embeddings |
 | Resource search | Tavily API |
 | Database | SQLite |
+| Authentication | PyJWT, scrypt password hashing, HTTP-only cookies |
 | Testing and deployment | unittest, Docker, GitHub Actions |
 
 ## Getting started
@@ -93,9 +97,25 @@ pip install -r requirements.txt
 python -m uvicorn eduhelper.main:app --reload
 ```
 
-Open [localhost:8000](http://127.0.0.1:8000). API documentation is at [localhost:8000/docs](http://127.0.0.1:8000/docs).
+Open [localhost:8000](http://127.0.0.1:8000), click **Create account**, and register with a name, email address and password of at least 12 characters. Sign in with the same account to access your learning progress. API documentation is at [localhost:8000/docs](http://127.0.0.1:8000/docs).
 
-Choose a course under **Built-in courses** (or enter its name when adding a subject). Its learning roadmap is ready to use immediately. Choose **Study** for a prepared lesson or **Practice** for chapter questions, and tick completed topics. Subject-wide assessments have up to 20 questions; chapter quizzes use the available question bank. Existing subjects retain their saved progress. If a built-in subject has no roadmap yet, generate and approve its built-in plan. Upload `examples/graph_notes.txt` to test document retrieval.
+On Windows, if PowerShell blocks activation, run the virtual environment’s Python directly from the project folder:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn eduhelper.main:app --reload
+```
+
+### Authentication
+
+- Account passwords are stored as salted scrypt hashes, never as plaintext.
+- Sign-in establishes a signed HS256 JWT in an HTTP-only, SameSite=Strict cookie. Tokens expire after 24 hours; sign out revokes the current session on the server.
+- Authenticated requests are checked against the active session and account. Learning endpoints scope all records to the authenticated student's ID. Login attempts are limited per client.
+- For local development, a random signing key is generated and persisted in SQLite if `JWT_SECRET` is unset. For deployed environments set a randomly generated secret of at least 32 bytes in the environment and enable `COOKIE_SECURE=true` with HTTPS. Do not publish the secret or database.
+- Existing anonymous records are retained in SQLite, but are not automatically attached to new accounts. After upgrading from the guest-only version, create an account to start a private workspace. No existing API keys need to change.
+
+
+Choose a course under **Built-in courses** (or enter its name when adding a subject). Its learning roadmap is ready to use immediately. Choose **Study** for a prepared lesson or **Practice** for chapter questions, and tick completed topics. Subject-wide assessments have up to 20 questions; chapter quizzes use the available question bank. Subjects saved under your account retain their progress when you sign in again. If a built-in subject has no roadmap yet, generate and approve its built-in plan. Upload `examples/graph_notes.txt` to test document retrieval.
 
 ### API configuration
 
@@ -127,6 +147,7 @@ For offline mode, omit `--env-file .env`.
 ```text
 eduhelper/
 ├── main.py          # FastAPI routes
+├── auth.py          # Registration, sign-in and JWT sessions
 ├── db.py            # SQLite schema and queries
 ├── llm.py           # LLM API client
 ├── rag.py           # Document extraction and retrieval
@@ -146,7 +167,7 @@ python -m unittest discover -s tests -v
 node --check eduhelper/static/app.js
 ```
 
-Backend tests cover quiz grading, roadmap persistence, PDF citations, session isolation, offline mode and mocked LLM tool routing. GitHub Actions also runs a browser smoke test for the offline workflow. Live API calls require separate testing with provider credentials.
+Backend tests cover registration, password hashing, JWT expiry and revocation, account isolation, quiz grading, roadmap persistence, PDF citations, offline mode and mocked LLM tool routing. GitHub Actions also runs a browser smoke test for registration, learning, sign-out and sign-in. Live API calls require separate testing with provider credentials.
 
 To run the browser test locally:
 
@@ -160,6 +181,6 @@ python tests/browser_smoke.py
 
 - Add OCR for scanned PDFs and handwritten notes.
 - Improve retrieval with reranking and evaluate answer quality against a reference dataset.
-- Add authentication, stronger data isolation, rate limits and deployment security before hosting a public instance.
+- Add email verification, password recovery, stronger distributed abuse prevention, monitoring and production deployment security before hosting a public instance.
 - Expand the curated courses and topic matching; quiz scores are estimates, not proof of mastery.
 - Search results are provider-ranked links; their quality is not independently evaluated.

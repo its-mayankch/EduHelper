@@ -21,7 +21,7 @@ def screenshot(page, path):
 def main():
     with tempfile.TemporaryDirectory() as temp:
         env = {**os.environ, "EDUHELPER_DB": str(Path(temp) / "browser.db"),
-               "LLM_API_KEY": "", "TAVILY_API_KEY": "", "EMBEDDING_MODEL": ""}
+               "LLM_API_KEY": "", "TAVILY_API_KEY": "", "EMBEDDING_MODEL": "", "JWT_SECRET": "", "COOKIE_SECURE": "false"}
         url = "http://127.0.0.1:8765"
         server = subprocess.Popen([sys.executable, "-m", "uvicorn", "eduhelper.main:app",
                                    "--host", "127.0.0.1", "--port", "8765"], env=env)
@@ -37,12 +37,20 @@ def main():
             out = Path("screenshots")
             out.mkdir(exist_ok=True)
             with sync_playwright() as p:
-                browser = p.chromium.launch(headless=True)
+                browser = p.chromium.launch(headless=True, executable_path=os.getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE") or None)
                 page = browser.new_page(viewport={"width": 1440, "height": 960},
                                         device_scale_factor=1)
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.goto(url)
+                page.get_by_role("button", name="Sign in", exact=True).wait_for()
+                screenshot(page, out / "login.png")
+                page.get_by_role("button", name="Create account", exact=True).click()
+                page.get_by_label("Name", exact=True).fill("Demo Student")
+                page.get_by_label("Email address").fill("demo@example.test")
+                page.get_by_label("Password", exact=True).fill("browser-test-password")
+                page.get_by_role("button", name="Create account", exact=True).click()
+                page.get_by_role("button", name="Log out", exact=True).wait_for()
                 page.get_by_role("button", name="Try DSA demo").click()
                 page.get_by_text("Ready to keep learning?").wait_for()
                 page.get_by_role("button", name="Assessments").click()
@@ -103,6 +111,15 @@ def main():
                 page.get_by_role("checkbox", name="Complete Variables and data types").check()
                 page.get_by_text("1 of 5 topics checked off").wait_for()
                 page.reload()
+                page.get_by_role("button", name="Learning roadmap").click()
+                page.get_by_text("1 of 5 topics checked off").wait_for()
+                page.get_by_role("button", name="Log out", exact=True).click()
+                page.get_by_role("heading", name="Welcome back").wait_for()
+                page.get_by_label("Email address").fill("demo@example.test")
+                page.get_by_label("Password", exact=True).fill("browser-test-password")
+                page.get_by_role("button", name="Sign in", exact=True).click()
+                page.get_by_role("button", name="Log out", exact=True).wait_for()
+                page.locator("#subjects").get_by_role("button", name="Python", exact=False).click()
                 page.get_by_role("button", name="Learning roadmap").click()
                 page.get_by_text("1 of 5 topics checked off").wait_for()
                 assert not errors, errors

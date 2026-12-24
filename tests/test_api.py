@@ -14,10 +14,18 @@ class EduHelperTests(unittest.TestCase):
         self.env.start()
         self.client=TestClient(app)
         self.client.__enter__()
+        response=self.client.post("/api/auth/register",json={"name":"Student One","email":"one@example.test","password":"example-test-password"})
+        self.assertEqual(response.status_code,201,response.text)
         response=self.client.post("/api/subjects",json={"name":"Data Structures and Algorithms"})
         self.assertEqual(response.status_code,201)
         self.sid=response.json()["id"]
         self.base="/api/subjects/"+self.sid
+
+    def other_student(self):
+        other=TestClient(app)
+        response=other.post("/api/auth/register",json={"name":"Student Two","email":"two@example.test","password":"other-test-password"})
+        self.assertEqual(response.status_code,201,response.text)
+        return other
 
     def tearDown(self):
         self.client.__exit__(None,None,None)
@@ -50,7 +58,7 @@ class EduHelperTests(unittest.TestCase):
         self.client.put(self.base+"/roadmap",json={"topics":plan})
         self.assertEqual(self.client.get(self.base).json()["topics"][0]["completed"],1)
         # Different browser session cannot access this subject.
-        other=TestClient(app)
+        other=self.other_student()
         self.assertEqual(other.get(self.base).status_code,404)
         self.assertEqual(other.get("/api/subjects").json(),[])
         self.assertEqual(self.client.patch(self.base+"/topics/"+t["id"],headers={"origin":"https://example.com"},json={"completed":False}).status_code,403)
@@ -73,7 +81,7 @@ class EduHelperTests(unittest.TestCase):
         self.assertEqual(tutor["tools"],["retrieve_documents"])
         self.assertEqual(tutor["sources"][0]["page"],2)
         self.assertEqual(len(self.client.get(self.base).json()["messages"]),2)
-        other=TestClient(app)
+        other=self.other_student()
         self.assertEqual(other.get(self.base).status_code,404)
 
     def test_offline_mode_and_resources(self):
@@ -123,7 +131,7 @@ class EduHelperTests(unittest.TestCase):
                 self.assertEqual(r.json()["tools"],["read_builtin_lesson"])
                 self.assertEqual(self.client.post(base+"/quizzes",json={"count":5,"focus":"photosynthesis"}).status_code,400)
                 self.assertEqual(self.client.get(base+"/lesson",params={"topic":"photosynthesis"}).status_code,404)
-                self.assertEqual(TestClient(app).get(base+"/lesson",params={"topic":t["title"]}).status_code,404)
+                self.assertEqual(TestClient(app).get(base+"/lesson",params={"topic":t["title"]}).status_code,401)
 
     def test_question_validation(self):
         q={"topic":"Arrays","difficulty":"basic","question":"What is the complexity?","options":["O(1)","O(n)","O(n²)","O(log n)"],"answer":0,"explanation":"Direct access."}

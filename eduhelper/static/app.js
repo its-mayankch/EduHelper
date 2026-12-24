@@ -1,7 +1,7 @@
 "use strict";
 const $ = (s,root=document)=>root.querySelector(s);
 const main=$("#main"), dialog=$("#subject-dialog");
-const state={config:{},subjects:[],subject:null,selected:localStorage.getItem("eduhelper_subject"),page:"home",quiz:null,result:null,preview:null,docOutput:null,resources:null,tutorResult:null,busy:false};
+const state={user:null,config:{},subjects:[],subject:null,selected:localStorage.getItem("eduhelper_subject"),page:"home",quiz:null,result:null,preview:null,docOutput:null,resources:null,tutorResult:null,busy:false};
 const esc=(v)=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const safeUrl=(url)=>{try{const u=new URL(url);return ["https:","http:"].includes(u.protocol)?esc(u.href):"#"}catch{return "#"}};
 const pct=(n,d)=>d?Math.round(n/d*100):0;
@@ -18,7 +18,11 @@ async function api(path,method="GET",body){
  if(body!==undefined){if(body instanceof FormData)opt.body=body;else{opt.headers={"Content-Type":"application/json"};opt.body=JSON.stringify(body)}}
  const res=await fetch("/api"+path,opt);
  const data=await res.json().catch(()=>({detail:"Unexpected server response."}));
- if(!res.ok)throw Error(typeof data.detail==="string"?data.detail:JSON.stringify(data.detail));
+ if(!res.ok){
+  const message=typeof data.detail==="string"?data.detail:JSON.stringify(data.detail);
+  if(res.status===401&&state.user&&!path.startsWith("/auth/"))showAuth("Your session has ended. Please sign in again.");
+  const error=Error(message);error.status=res.status;throw error;
+ }
  return data;
 }
 function base(){if(!state.subject)throw Error("Create or choose a subject first.");return "/subjects/"+state.subject.id}
@@ -111,12 +115,13 @@ function tutor(){
  note(state.config.llm?"AI answers can be incorrect. Check important claims against your course material and sources.":"Offline mode can show built-in chapter lessons or retrieve uploaded excerpts. Configure an LLM key for open-ended tutoring and web-grounded lessons.");
 }
 function render(){
+ if(!state.user)return;
  sidebar();
  if(!state.subject&&state.page!=="home"){ main.innerHTML=heading("Create a learning space","Choose a subject to get started.")+empty("No subject selected","Choose a built-in course or create a custom subject.",btn("Create subject","new-subject")+btn("Try DSA demo","demo","secondary"));return}
  main.innerHTML=({home,roadmap,assessment,documents,resources,tutor}[state.page]||home)();
  if(state.page==="tutor"){const el=$("#chat-pane");if(el)el.scrollTop=el.scrollHeight}
 }
-async function run(fn){if(state.busy)return;state.busy=true;main.setAttribute("aria-busy","true");const overlay=document.createElement("div");overlay.className="notice";overlay.textContent="Working…";main.prepend(overlay);document.querySelectorAll("button,input,select,textarea").forEach(el=>{if(!el.disabled){el.disabled=true;el.dataset.busy="true"}});try{await fn();render();if(state.page==="roadmap"&&state.lesson)$("#builtin-lesson")?.scrollIntoView({behavior:"smooth",block:"start"})}catch(e){toast(e.message);overlay.textContent=e.message;overlay.classList.add("error");setTimeout(()=>overlay.remove(),7000)}finally{state.busy=false;main.removeAttribute("aria-busy");if(overlay.isConnected&&!overlay.classList.contains("error"))overlay.remove();document.querySelectorAll("[data-busy]").forEach(el=>{el.disabled=false;delete el.dataset.busy})}}
+async function run(fn){if(state.busy)return;state.busy=true;main.setAttribute("aria-busy","true");const overlay=document.createElement("div");overlay.className="notice";overlay.textContent="Working…";main.prepend(overlay);document.querySelectorAll("button,input,select,textarea").forEach(el=>{if(!el.disabled&&!el.closest("#auth-screen")){el.disabled=true;el.dataset.busy="true"}});try{await fn();render();if(state.page==="roadmap"&&state.lesson)$("#builtin-lesson")?.scrollIntoView({behavior:"smooth",block:"start"})}catch(e){toast(e.message);overlay.textContent=e.message;overlay.classList.add("error");setTimeout(()=>overlay.remove(),7000)}finally{state.busy=false;main.removeAttribute("aria-busy");if(overlay.isConnected&&!overlay.classList.contains("error"))overlay.remove();document.querySelectorAll("[data-busy]").forEach(el=>{el.disabled=false;delete el.dataset.busy})}}
 async function openBuiltin(name){
  const existing=state.subjects.find(s=>s.builtin_course===name||s.name.toLowerCase()===name.toLowerCase());
  if(existing){
@@ -131,7 +136,7 @@ async function openBuiltin(name){
 }
 async function create(name){const s=await api("/subjects","POST",{name});state.selected=s.id;resetTransient();await refresh();nav("home");toast("Learning space created.")}
 document.addEventListener("click",e=>{
- const el=e.target.closest("[data-nav],[data-action],[data-subject],#new-subject,#close-dialog");if(!el||state.busy)return;
+ const el=e.target.closest("[data-nav],[data-action],[data-subject],#new-subject,#close-dialog");if(!el||state.busy||!state.user)return;
  if(el.matches("#close-dialog")){dialog.close();return}
  if(el.matches("#new-subject")||el.dataset.action==="new-subject"){dialog.showModal();$("#subject-name").focus();return}
  if(el.dataset.nav){e.preventDefault();nav(el.dataset.nav);return}
@@ -160,6 +165,7 @@ document.addEventListener("change",e=>{
 });
 document.addEventListener("submit",e=>{
  const form=e.target;if(!(form instanceof HTMLFormElement))return;e.preventDefault();if(state.busy)return;
+ if(!state.user)return;
  if(form.id==="subject-form"){const name=$("#subject-name").value.trim();dialog.close();run(()=>create(name));return}
  if(form.id==="plan-form"){const focus=$("#plan-focus").value;run(async()=>{state.preview=(await api(base()+"/roadmap/preview","POST",{focus})).topics});return}
  if(form.id==="save-roadmap"){const fd=new FormData(form);const titles=fd.getAll("title"),descs=fd.getAll("description");run(async()=>{await api(base()+"/roadmap","PUT",{topics:titles.map((title,i)=>({title,description:descs[i]}))});state.preview=null;await refresh();toast("Roadmap saved.")});return}
@@ -170,4 +176,62 @@ document.addEventListener("submit",e=>{
  if(form.id==="resource-form"){state.resourceFocus=$("#resource-focus").value;run(async()=>{state.resources=await api(base()+"/resources?focus="+encodeURIComponent(state.resourceFocus))});return}
  if(form.id==="tutor-form"){const message=$("#tutor-message").value,document_id=$("#tutor-doc").value||null;run(async()=>{state.tutorResult=await api(base()+"/tutor","POST",{message,document_id});state.tutorDraft="";await refresh()});return}
 });
-(async()=>{try{state.config=await api("/config");$("#builtin-options").innerHTML=(state.config.builtin_subjects||[]).map(n=>'<option value="'+esc(n)+'"></option>').join("");await refresh();render()}catch(e){main.innerHTML='<div class="notice error">'+esc(e.message)+'</div>'}})();
+let authMode="login", authBusy=false;
+function authMessage(text=""){
+ const el=$("#auth-message");el.textContent=text;el.hidden=!text;
+}
+function setAuthMode(mode){
+ authMode=mode;const registering=mode==="register";
+ $("#auth-title").textContent=registering?"Create your account":"Welcome back";
+ $("#auth-subtitle").textContent=registering?"Set up your personal learning workspace.":"Sign in to keep learning and access your progress.";
+ $("#name-field").hidden=!registering;$("#auth-name").disabled=!registering;$("#auth-name").required=registering;
+ const p=$("#auth-password");p.minLength=registering?12:1;p.autocomplete=registering?"new-password":"current-password";p.value="";
+ $("#password-hint").hidden=!registering;
+ $("#auth-submit").textContent=registering?"Create account":"Sign in";
+ $("#auth-switch-text").textContent=registering?"Already have an account?":"New to EduHelper?";
+ $("#auth-switch").textContent=registering?"Sign in":"Create account";
+ authMessage();
+}
+function showAuth(message=""){
+ state.user=null;state.subjects=[];state.subject=null;state.selected=null;state.page="home";resetTransient();
+ localStorage.removeItem("eduhelper_subject");
+ if(dialog.open)dialog.close();
+ $("#workspace").hidden=true;$("#auth-screen").hidden=false;
+ main.textContent="";$("#subjects").textContent="";$("#profile-name").textContent="Student";$("#profile-avatar").textContent="S";
+ $("#auth-form").reset();setAuthMode("login");authMessage(message);
+}
+async function enterWorkspace(user){
+ state.user=user;
+ state.config=await api("/config");
+ $("#builtin-options").innerHTML=(state.config.builtin_subjects||[]).map(n=>'<option value="'+esc(n)+'"></option>').join("");
+ state.page="home";resetTransient();await refresh();
+ $("#profile-name").textContent=user.name;
+ $("#profile-avatar").textContent=user.name.slice(0,1).toUpperCase();
+ $("#auth-form").reset();$("#auth-screen").hidden=true;$("#workspace").hidden=false;
+ render();
+}
+$("#auth-switch").addEventListener("click",()=>{if(!authBusy)setAuthMode(authMode==="login"?"register":"login")});
+$("#auth-form").addEventListener("submit",async e=>{
+ e.preventDefault();if(authBusy)return;
+ authBusy=true;const button=$("#auth-submit");button.disabled=true;$("#auth-switch").disabled=true;authMessage();
+ const mode=authMode;
+ const body={email:$("#auth-email").value.trim(),password:$("#auth-password").value};
+ if(mode==="register")body.name=$("#auth-name").value.trim();
+ try{
+  const user=await api("/auth/"+mode,"POST",body);
+  await enterWorkspace(user);
+ }catch(error){authMessage(error.message)}
+ finally{authBusy=false;button.disabled=false;$("#auth-switch").disabled=false;$("#auth-password").value=""}
+});
+$("#logout").addEventListener("click",()=>{
+ run(async()=>{await api("/auth/logout","POST");showAuth();});
+});
+(async()=>{
+ $("#auth-submit").disabled=true;$("#auth-switch").disabled=true;
+ try{await enterWorkspace(await api("/auth/me"))}
+ catch(error){
+  if(error.status===401)showAuth();
+  else showAuth("Unable to connect to EduHelper. Check that the server is running, then refresh.");
+ }
+ finally{$("#auth-submit").disabled=false;$("#auth-switch").disabled=false}
+})();

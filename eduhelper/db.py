@@ -1,4 +1,4 @@
-"""Small, persistent relational store. All student data is scoped by a session."""
+"""Small, persistent relational store. Student data is scoped by account."""
 import json
 import os
 import sqlite3
@@ -33,6 +33,22 @@ def init():
         con.executescript("""
         CREATE TABLE IF NOT EXISTS students (
             id TEXT PRIMARY KEY, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS accounts (
+            student_id TEXT PRIMARY KEY REFERENCES students(id),
+            name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS auth_sessions (
+            id TEXT PRIMARY KEY, student_id TEXT NOT NULL REFERENCES accounts(student_id),
+            expires_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_auth_expiry ON auth_sessions(expires_at);
+        CREATE TABLE IF NOT EXISTS app_settings (
+            key TEXT PRIMARY KEY, value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS auth_throttle (
+            bucket TEXT PRIMARY KEY, window_start INTEGER NOT NULL, attempts INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS subjects (
             id TEXT PRIMARY KEY, student_id TEXT NOT NULL REFERENCES students(id),

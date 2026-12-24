@@ -1,6 +1,5 @@
-"""FastAPI application and session-scoped student API."""
+"""FastAPI application and account-scoped student API."""
 import os
-import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -8,37 +7,54 @@ from dotenv import load_dotenv
 load_dotenv()
 from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form
 from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
-from . import db, demo, curriculum, llm, learning, rag
+from . import auth, db, demo, curriculum, llm, learning, rag
 
 @asynccontextmanager
 async def lifespan(app):
     db.init()
+    app.state.jwt_secret=auth.signing_key()
     yield
 
-app=FastAPI(title="EduHelper",version="1.0.0",lifespan=lifespan)
+app=FastAPI(title="EduHelper",version="1.1.0",lifespan=lifespan)
+app.include_router(auth.router)
+
+PUBLIC_API = {("GET", "/api/config"), ("POST", "/api/auth/register"),
+              ("POST", "/api/auth/login"), ("POST", "/api/auth/logout")}
 
 @app.middleware("http")
 async def session(request: Request, call_next):
     if not request.url.path.startswith("/api/"):
         return await call_next(request)
-    # Reject cross-origin browser writes (no CORS is enabled).
+    # Same-origin writes only. Strict cookies also protect against cross-site requests.
     origin=request.headers.get("origin")
-    if request.method not in {"GET","HEAD","OPTIONS"} and origin and origin.rstrip("/") != str(request.base_url).rstrip("/"):
+    if request.method not in {"GET","HEAD","OPTIONS"} and (
+        (origin and origin.rstrip("/") != str(request.base_url).rstrip("/"))
+        or request.headers.get("sec-fetch-site") == "cross-site"
+    ):
         return JSONResponse({"detail":"Cross-origin writes are not permitted."},status_code=403)
-    sid=request.cookies.get("eduhelper_session","")
-    if not re.fullmatch(r"[0-9a-f]{32}",sid):
-        sid=db.uid()
-    with db.connection() as con:
-        con.execute("INSERT OR IGNORE INTO students(id) VALUES(?)",(sid,))
-    request.state.student=sid
+    if (request.method,request.url.path) not in PUBLIC_API:
+        user=await run_in_threadpool(auth.authenticated_user,request)
+        if user is None:
+            return JSONResponse({"detail":"Sign in to continue."},status_code=401,
+                                headers={"Cache-Control":"no-store"})
+        request.state.user=user
+        request.state.student=user["id"]
     res=await call_next(request)
-    if request.cookies.get("eduhelper_session")!=sid:
-        res.set_cookie("eduhelper_session",sid,httponly=True,samesite="strict",max_age=60*60*24*180,
-                       secure=os.getenv("COOKIE_SECURE","false").lower()=="true")
+    res.headers["Cache-Control"]="no-store"
     return res
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request, exc):
+    if request.url.path.startswith("/api/auth/"):
+        # Do not echo malformed password input in validation errors.
+        return JSONResponse({"detail":"Check your email and password. New passwords must be 12–128 characters."},
+                            status_code=422)
+    return await request_validation_exception_handler(request,exc)
 
 @app.exception_handler(llm.AIError)
 async def ai_error(request, exc):
