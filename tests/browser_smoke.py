@@ -9,6 +9,15 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from eduhelper.demo import demo_questions
+
+def screenshot(page, path):
+    page.evaluate("window.scrollTo({top: 0, behavior: 'instant'})")
+    page.wait_for_function("window.scrollY === 0")
+    page.wait_for_function("!document.querySelector('#toast').classList.contains('show')")
+    page.screenshot(path=str(path), animations="disabled")
+
 def main():
     with tempfile.TemporaryDirectory() as temp:
         env = {**os.environ, "EDUHELPER_DB": str(Path(temp) / "browser.db"),
@@ -40,11 +49,13 @@ def main():
                 page.locator("#quiz-count").select_option("15")
                 page.get_by_role("button", name="Generate assessment").click()
                 page.get_by_text("15 questions", exact=True).wait_for()
-                for i in range(15):
-                    page.locator(f'input[name=q{i}][value="{i % 4}"]').check()
+                for i, question in enumerate(demo_questions(15)):
+                    # Mixed sample answers demonstrate strengths and gaps.
+                    choice = (question["answer"] + 1) % 4 if i in {3, 8, 10, 12, 14} else question["answer"]
+                    page.locator(f'input[name=q{i}][value="{choice}"]').check()
                 page.get_by_role("button", name="Submit and view feedback").click()
                 page.get_by_text("ASSESSMENT RESULT").wait_for()
-                page.screenshot(path=str(out / "assessment.png"))
+                screenshot(page, out / "assessment.png")
                 page.get_by_role("button", name="Build roadmap").click()
                 page.get_by_role("button", name="Generate personalized roadmap").click()
                 page.get_by_text("Review your proposed plan").wait_for()
@@ -54,10 +65,10 @@ def main():
                 page.get_by_text("1 of 6 topics checked off").wait_for()
                 page.get_by_role("checkbox", name="Complete Linked lists", exact=True).check()
                 page.get_by_text("2 of 6 topics checked off").wait_for()
-                page.screenshot(path=str(out / "roadmap.png"))
+                screenshot(page, out / "roadmap.png")
                 page.reload()
                 page.get_by_text("Ready to keep learning?").wait_for()
-                page.screenshot(path=str(out / "dashboard.png"))
+                screenshot(page, out / "dashboard.png")
                 page.get_by_role("button", name="Learning roadmap").click()
                 page.get_by_text("2 of 6 topics checked off").wait_for()
                 page.get_by_role("button", name="Study materials").click()
