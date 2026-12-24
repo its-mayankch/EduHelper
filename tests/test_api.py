@@ -5,7 +5,7 @@ from unittest.mock import patch
 import fitz
 from fastapi.testclient import TestClient
 from eduhelper.main import app
-from eduhelper import learning, llm
+from eduhelper import learning, llm, curriculum
 
 class EduHelperTests(unittest.TestCase):
     def setUp(self):
@@ -84,6 +84,46 @@ class EduHelperTests(unittest.TestCase):
         sid=r.json()["id"]
         self.assertEqual(self.client.post("/api/subjects/"+sid+"/quizzes",json={}).status_code,503)
         self.assertEqual(self.client.get("/api/subjects/"+sid+"/resources").json()["mode"],"unavailable")
+
+    def test_all_builtin_courses_without_keys(self):
+        for name in ("Python", "SQL", "ML", "DBMS", "DSA", "OOPS"):
+            with self.subTest(subject=name):
+                sid=self.client.post("/api/subjects",json={"name":name}).json()["id"]
+                base="/api/subjects/"+sid
+                detail=self.client.get(base).json()
+                chapters=curriculum.chapters(name)
+                self.assertEqual(len(detail["topics"]),len(chapters))
+                self.assertGreaterEqual(len(chapters),5)
+                self.assertEqual(detail["builtin_chapters"],[c[0] for c in chapters])
+                for t,_,body,_ in chapters:
+                    r=self.client.get(base+"/lesson",params={"topic":t})
+                    self.assertEqual(r.status_code,200,r.text)
+                    self.assertEqual(r.json()["body"],body)
+                    self.assertEqual(r.json()["mode"],"curated")
+                    r=self.client.post(base+"/quizzes",json={"count":5,"focus":t,"kind":"practice"})
+                    self.assertEqual(r.status_code,200,r.text)
+                    self.assertTrue(r.json()["questions"])
+                    self.assertTrue(all(q["topic"]==t for q in r.json()["questions"]))
+                questions=curriculum.quiz(name,20)
+                self.assertEqual(len(learning.validate_questions(questions,20)),20)
+                self.assertEqual({q["topic"] for q in questions},{c[0] for c in chapters})
+                self.assertEqual({q["difficulty"] for q in questions},{"basic","intermediate","advanced"})
+                r=self.client.post(base+"/quizzes",json={"count":20})
+                self.assertEqual(r.status_code,200,r.text)
+                quiz=r.json()
+                r=self.client.post(base+"/quizzes/"+quiz["id"]+"/submit",json={"answers":[q["answer"] for q in questions]})
+                self.assertEqual(r.json()["score"],100)
+                t=detail["topics"][0]
+                self.assertEqual(self.client.patch(base+"/topics/"+t["id"],json={"completed":True}).status_code,200)
+                self.assertEqual(self.client.get(base).json()["topics"][0]["completed"],1)
+                self.assertEqual(self.client.get(base+"/resources").json()["mode"],"curated")
+                r=self.client.post(base+"/tutor",json={"message":"Teach me "+t["title"]})
+                self.assertEqual(r.status_code,200,r.text)
+                self.assertIn(t["title"],r.json()["answer"])
+                self.assertEqual(r.json()["tools"],["read_builtin_lesson"])
+                self.assertEqual(self.client.post(base+"/quizzes",json={"count":5,"focus":"photosynthesis"}).status_code,400)
+                self.assertEqual(self.client.get(base+"/lesson",params={"topic":"photosynthesis"}).status_code,404)
+                self.assertEqual(TestClient(app).get(base+"/lesson",params={"topic":t["title"]}).status_code,404)
 
     def test_question_validation(self):
         q={"topic":"Arrays","difficulty":"basic","question":"What is the complexity?","options":["O(1)","O(n)","O(n²)","O(log n)"],"answer":0,"explanation":"Direct access."}

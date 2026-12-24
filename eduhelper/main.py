@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
-from . import db, demo, llm, learning, rag
+from . import db, demo, curriculum, llm, learning, rag
 
 @asynccontextmanager
 async def lifespan(app):
@@ -102,7 +102,8 @@ class TutorIn(BaseModel):
 @app.get("/api/config")
 def config():
     return {"llm":llm.configured(),"search":bool(os.getenv("TAVILY_API_KEY","").strip()),
-            "embeddings":bool(os.getenv("EMBEDDING_MODEL","").strip() and llm.configured()),"demo_subject":demo.TOPIC}
+            "embeddings":bool(os.getenv("EMBEDDING_MODEL","").strip() and llm.configured()),"demo_subject":demo.TOPIC,
+            "builtin_subjects":curriculum.subjects()}
 
 @app.get("/api/subjects")
 def subjects(request:Request):
@@ -111,7 +112,7 @@ def subjects(request:Request):
             COALESCE(SUM(t.completed),0) AS completed FROM subjects s
             LEFT JOIN topics t ON s.id=t.subject_id WHERE s.student_id=?
             GROUP BY s.id ORDER BY s.created_at DESC""",(owner(request),))
-        return [dict(r) for r in rows]
+        return [{**dict(r),"builtin_course":curriculum.subject_key(r["name"])} for r in rows]
 
 @app.post("/api/subjects",status_code=201)
 def create_subject(body:SubjectIn,request:Request):
@@ -121,17 +122,31 @@ def create_subject(body:SubjectIn,request:Request):
     sid=db.uid()
     with db.connection() as con:
         con.execute("INSERT INTO subjects(id,student_id,name) VALUES(?,?,?)",(sid,owner(request),name))
+        # A built-in subject is an explicit choice of a prepared curriculum.
+        for pos,(title,description,_,_) in enumerate(curriculum.chapters(name)):
+            con.execute("INSERT INTO topics(id,subject_id,title,description,position) VALUES(?,?,?,?,?)",
+                        (db.uid(),sid,title,description,pos))
     return subject_for(request,sid)
 
 @app.get("/api/subjects/{sid}")
 def detail(sid:str,request:Request):
     s=subject_for(request,sid)
+    s["builtin_chapters"]=[t for t,_,_,_ in curriculum.chapters(s["name"])]
+    s["builtin_plan"]=[{"title":t,"description":d} for t,d,_,_ in curriculum.chapters(s["name"])]
     with db.connection() as con:
         s["topics"]=[dict(r) for r in con.execute("SELECT * FROM topics WHERE subject_id=? ORDER BY position",(sid,))]
         s["documents"]=[dict(r) for r in con.execute("SELECT id,name,pages,created_at FROM documents WHERE subject_id=? AND student_id=? ORDER BY created_at DESC",(sid,owner(request)))]
         s["attempts"]=[{**dict(r),"breakdown":db.loads(r["breakdown"])} for r in con.execute("SELECT id,score,breakdown,created_at FROM attempts WHERE subject_id=? AND student_id=? ORDER BY created_at,id",(sid,owner(request)))]
         s["messages"]=[dict(r) for r in con.execute("SELECT role,content FROM messages WHERE subject_id=? AND student_id=? ORDER BY id DESC LIMIT 30",(sid,owner(request)))][::-1]
     return s
+
+@app.get("/api/subjects/{sid}/lesson")
+def builtin_lesson(sid:str,request:Request,topic:str):
+    s=subject_for(request,sid)
+    chapter=next((c for c in curriculum.chapters(s["name"]) if c[0].casefold()==topic.strip().casefold()),None)
+    if not chapter:
+        raise HTTPException(404,"No built-in lesson for this chapter.")
+    return {"title":chapter[0],"description":chapter[1],"body":chapter[2],"mode":"curated"}
 
 @app.post("/api/subjects/{sid}/documents")
 async def upload(sid:str,request:Request,file:UploadFile=File(...)):

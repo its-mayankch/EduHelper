@@ -5,7 +5,7 @@ from collections import defaultdict
 from typing import Literal
 import httpx
 from pydantic import BaseModel, Field, ValidationError, model_validator
-from . import db, demo, llm, rag
+from . import db, curriculum, llm, rag
 
 class Question(BaseModel):
     topic: str = Field(min_length=1,max_length=150)
@@ -37,11 +37,12 @@ def make_quiz(student, subject, count, focus="", document_id=None, kind="diagnos
         if not rows:
             raise ValueError("No relevant readable material found in that document.")
     if not llm.configured():
-        if document_id or not demo.is_demo(name):
-            raise llm.AIError("Live AI is required for custom or document quizzes. Configure .env, or try the DSA demo.")
-        questions=demo.demo_questions(count,focus)
+        if document_id or not curriculum.subject_key(name):
+            raise llm.AIError("Live AI is required for custom or document quizzes. Configure .env, or choose a built-in CS subject.")
+        questions=curriculum.quiz(name,count,focus)
         if not questions:
-            raise ValueError("No matching demo questions.")
+            raise ValueError("No matching built-in questions.")
+        questions=validate_questions(questions,len(questions))
     else:
         prompt=f"""Create exactly {count} distinct multiple choice questions for {name}.
 Focus: {focus or 'broad diagnostic assessment'}. Kind: {kind}.
@@ -78,8 +79,8 @@ def evaluate(questions, answers):
 
 def roadmap(subject, breakdown, focus=""):
     name=subject["name"]
-    if demo.is_demo(name) and not llm.configured():
-        result=[{"title":t,"description":d} for t,d in demo.ROADMAP]
+    if curriculum.subject_key(name) and not llm.configured():
+        result=[{"title":t,"description":d} for t,d,_,_ in curriculum.chapters(name)]
     elif llm.configured():
         raw=llm.complete("You design personalized, prerequisite-ordered learning roadmaps. Return JSON only.",
              f"""Subject: {name}. Estimated level: {subject['level']}. Assessment (initial estimate): {json.dumps(breakdown)}
@@ -115,8 +116,8 @@ def resources(query, subject):
                 for r in results if isinstance(r.get("url"),str) and llm.safe_url(r["url"])]}
         except (httpx.HTTPError,ValueError,TypeError) as ex:
             raise llm.AIError("Resource search failed. Check Tavily API access.") from ex
-    if demo.is_demo(subject["name"]):
-        return {"mode":"curated","items":demo.RESOURCES}
+    if curriculum.subject_key(subject["name"]):
+        return {"mode":"curated","items":curriculum.resources(subject["name"])}
     return {"mode":"unavailable","items":[]}
 
 def document_output(student,subject,document_id,task,focus):
@@ -146,9 +147,9 @@ def tutor(student,subject,message,document_id=None):
         if count:
             result=document_output(student,subject,document_id,"answer",message)
             answer=result["answer"]; sources=result["sources"]; trace=["retrieve_documents"]
-        elif demo.is_demo(subject["name"]):
-            answer="Demo mode: live adaptive tutoring needs an LLM key. You can complete a curated diagnostic, review its explanations, track the learning roadmap and browse curated DSA resources."
-            trace=["read_progress"]
+        elif curriculum.subject_key(subject["name"]):
+            answer=curriculum.lesson(subject["name"],message)
+            trace=["read_builtin_lesson"]
         else:
             raise llm.AIError("Configure LLM_API_KEY for adaptive tutoring.")
     else:

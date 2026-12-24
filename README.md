@@ -10,7 +10,7 @@ EduHelper is an AI learning assistant for students. It supports learning from up
 - **Resource discovery:** search for websites, tutorials, videos and learning tools using Tavily.
 - **AI tutor:** select tools based on the question and student context, then explain concepts at the student's estimated level.
 - **Progress tracking:** save topics, quiz history and chat history in SQLite.
-- **Offline mode:** try DSA quizzes, a roadmap, resource links and extractive document retrieval without API keys.
+- **Offline mode:** study Python, SQL, Machine Learning, DBMS, OOP and DSA with prepared chapter lessons, quizzes, roadmaps, resource links and extractive document retrieval without API keys.
 
 ## Screenshots
 
@@ -95,7 +95,7 @@ python -m uvicorn eduhelper.main:app --reload
 
 Open [localhost:8000](http://127.0.0.1:8000). API documentation is at [localhost:8000/docs](http://127.0.0.1:8000/docs).
 
-Select **Try DSA demo** to use the offline quiz and roadmap. Upload `examples/graph_notes.txt` to test document retrieval.
+Choose a course under **Built-in courses** (or enter its name when adding a subject). Its learning roadmap is ready to use immediately. Choose **Study** for a prepared lesson or **Practice** for chapter questions, and tick completed topics. Subject-wide assessments have up to 20 questions; chapter quizzes use the available question bank. Existing subjects retain their saved progress. If a built-in subject has no roadmap yet, generate and approve its built-in plan. Upload `examples/graph_notes.txt` to test document retrieval.
 
 ### API configuration
 
@@ -109,7 +109,7 @@ EMBEDDING_MODEL=
 TAVILY_API_KEY=
 ```
 
-An LLM key is required for custom quizzes, summary generation and adaptive tutoring. Tavily is optional for live resource discovery; dense embeddings are optional for hybrid retrieval. The configured model needs to support JSON-object responses. Restart the server after changing the configuration.
+An LLM key is required for custom quizzes, generated summaries and open-ended adaptive tutoring. Built-in lessons are fixed study material, not live AI responses. Tavily is optional for live resource discovery; dense embeddings are optional for hybrid retrieval. The configured model needs to support JSON-object responses. Restart the server after changing the configuration.
 
 Keep credentials in `.env`, not in Git. Relevant excerpts and student prompts may be sent to the configured model provider; topic queries may be sent to Tavily.
 
@@ -131,7 +131,8 @@ eduhelper/
 ├── llm.py           # LLM API client
 ├── rag.py           # Document extraction and retrieval
 ├── learning.py      # Assessment, roadmap and tutor tools
-├── demo.py          # DSA demo data
+├── curriculum.py    # Built-in lessons, quizzes and resource links
+├── demo.py          # DSA question bank
 └── static/          # Frontend
 examples/            # Sample lecture notes
 tests/               # Backend and browser tests
@@ -160,5 +161,5 @@ python tests/browser_smoke.py
 - Add OCR for scanned PDFs and handwritten notes.
 - Improve retrieval with reranking and evaluate answer quality against a reference dataset.
 - Add authentication, stronger data isolation, rate limits and deployment security before hosting a public instance.
-- Expand topic matching and assessment coverage; quiz scores are estimates, not proof of mastery.
+- Expand the curated courses and topic matching; quiz scores are estimates, not proof of mastery.
 - Search results are provider-ranked links; their quality is not independently evaluated.

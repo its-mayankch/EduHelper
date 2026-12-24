@@ -32,9 +32,10 @@
 <div id="toast" role="status"></div>
 <dialog id="subject-dialog">
 <form id="subject-form"><div class="dialog-title"><h2>Start a subject</h2><button type="button" class="icon-btn" id="close-dialog" aria-label="Close">×</button></div>
-<p class="muted">Add a topic or a whole subject to create your personal study space.</p>
+<p class="muted">Choose a built-in course for offline learning, or enter any other subject for live AI.</p>
 <label for="subject-name">Subject or topic</label>
-<input id="subject-name" maxlength="160" minlength="2" required placeholder="e.g. Data Structures and Algorithms">
+<input id="subject-name" list="builtin-options" maxlength="160" minlength="2" required placeholder="e.g. Data Structures and Algorithms">
+<datalist id="builtin-options"></datalist>
 <button class="primary block" type="submit">Create learning space →</button>
 </form>
 </dialog>

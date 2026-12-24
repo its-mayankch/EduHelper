@@ -31,15 +31,18 @@ async function refresh(){
  sidebar();
 }
 function sidebar(){
- $("#status").innerHTML='<span class="dot '+(state.config.llm?"live":"")+'"></span>'+(state.config.llm?"Live AI enabled":"Demo mode");
+ $("#status").innerHTML='<span class="dot '+(state.config.llm?"live":"")+'"></span>'+(state.config.llm?"Live AI enabled":"Offline learning");
  $("#subjects").innerHTML=state.subjects.map(s=>'<button class="subject-btn '+(s.id===state.selected?"active":"")+'" data-subject="'+esc(s.id)+'"><span class="subject-icon">'+esc(s.name[0].toUpperCase())+'</span><span class="subject-name">'+esc(s.name)+'</span></button>').join("")||'<p class="muted tiny" style="padding:8px">No subjects yet</p>';
  document.querySelectorAll(".nav-btn").forEach(el=>el.classList.toggle("active",el.dataset.nav===state.page));
  $("#breadcrumb").textContent="Workspace / "+({home:"Overview",roadmap:"Learning roadmap",assessment:"Assessments",documents:"Study materials",resources:"Explore resources",tutor:"AI tutor"}[state.page]);
 }
-function resetTransient(){Object.assign(state,{quiz:null,result:null,preview:null,docOutput:null,resources:null,tutorResult:null,focus:"",docFocus:"",quizDoc:"",resourceFocus:"",tutorDraft:""})}
+function resetTransient(){Object.assign(state,{quiz:null,result:null,preview:null,docOutput:null,resources:null,tutorResult:null,focus:"",docFocus:"",quizDoc:"",resourceFocus:"",tutorDraft:"",lesson:null})}
 function nav(page){state.page=page;render();window.scrollTo({top:0,behavior:"instant"})}
 function metric(name,val,foot){return '<div class="card metric"><small>'+name+'</small><div class="value">'+val+'</div><small>'+foot+'</small></div>'}
 function modeCard(icon,title,desc,action,label){return '<div class="card mode-card"><div class="mode-icon">'+icon+'</div><h2>'+title+'</h2><p>'+desc+'</p>'+btn(label,action,"secondary")+'</div>'}
+function builtinButtons(){
+ return (state.config.builtin_subjects||[]).map(name=>btn(esc(name),"builtin-subject","secondary",'data-name="'+esc(name)+'"')).join("");
+}
 function home(){
  const s=state.subject;
  const topics=s?.topics||[], attempts=s?.attempts||[], done=topics.filter(t=>t.completed).length, assessed=topics.filter(t=>t.mastery!==null), mastery=assessed.length?Math.round(assessed.reduce((a,t)=>a+t.mastery,0)/assessed.length):null;
@@ -48,16 +51,20 @@ function home(){
  const weak=attempts.at(-1)?.breakdown?.slice().sort((a,b)=>a.percent-b.percent).slice(0,4)||[];
  return '<div class="hero"><div><div class="eyebrow">PERSONALIZED LEARNING</div><h1>'+ (s?"Ready to keep learning?":"Learn at your own pace.")+'</h1><p>'+(s?'Your active subject is <strong>'+esc(s.name)+'</strong>. Assess your current knowledge, learn the next concept and keep track of your progress.':"Build a study space around any topic or learning material. EduHelper helps you find gaps and plan your next steps.")+'</p><div class="toolbar">'+btn(s?"Continue learning →":"Create a subject →",s?"go-roadmap":"new-subject")+(!s?btn("Try DSA demo","demo","secondary"):"")+'</div></div><div class="hero-art" aria-hidden="true"><span>✧</span></div></div>'+
  '<div class="grid four">'+metric("Subjects",state.subjects.length,"Active study spaces")+metric("Roadmap completion",pct(done,topics.length)+"%",done+" of "+topics.length+" topics")+metric("Quiz attempts",attempts.length,"In this subject")+metric("Estimated mastery",mastery===null?"—":mastery+"%",assessed.length+" assessed topics")+'</div>'+
+ '<div class="section-title"><h2>Built-in courses</h2><span class="muted small">No API key needed</span></div><div class="card"><div class="toolbar" style="flex-wrap:wrap">'+builtinButtons()+'</div></div>'+
  '<div class="section-title"><h2>Start learning</h2>'+btn("+ New subject","new-subject","ghost")+'</div>'+cards+
  '<div class="section-title"><h2>Your next steps</h2></div><div class="split"><div class="card"><div class="row"><h3>Learning roadmap</h3><span class="badge">'+done+'/'+topics.length+'</span></div><div style="margin:15px 0">'+progress(pct(done,topics.length))+'</div>'+
  (next?'<h3>'+esc(next.title)+'</h3><p class="muted small">'+esc(next.description)+'</p><div class="toolbar" style="margin-top:13px">'+btn("Continue roadmap","go-roadmap","secondary")+'</div>':empty(topics.length?"All topics completed!":"Build your learning plan",topics.length?"Try a targeted revision quiz to check your understanding.":"A personalized checklist helps you learn in order.",btn("View roadmap","go-roadmap","secondary")))+'</div><div class="card"><h3>Knowledge gaps</h3><div class="line"></div>'+(weak.length?weak.map(t=>'<div class="stack" style="gap:5px;margin-bottom:12px"><div class="row"><span class="small">'+esc(t.topic)+'</span><strong class="small">'+t.percent+'%</strong></div>'+progress(t.percent,t.percent>=75)+'</div>').join(""):empty("No results yet","Take an assessment to discover gaps."))+'</div></div>';
 }
 function roadmap(){
  const topics=state.subject.topics, done=topics.filter(t=>t.completed).length;
+ const builtIn=state.subject.builtin_chapters?.length;
+ const lesson=state.lesson;
  const preview=state.preview?'<div class="card" style="margin-bottom:16px"><div class="row"><h2>Review your proposed plan</h2>'+btn("Discard","discard-plan","ghost")+'</div><p class="muted small">Edit the topic names and objectives, then approve your roadmap. Matching existing topics keep their progress.</p><form id="save-roadmap" class="form-grid" style="margin-top:15px">'+state.preview.map((t,i)=>'<div class="field"><label>Topic '+(i+1)+'</label><input required maxlength="150" name="title" value="'+esc(t.title)+'"><input required maxlength="600" name="description" value="'+esc(t.description)+'"></div>').join("")+'<button class="primary" type="submit">Approve and save roadmap</button></form></div>':"";
  return heading("Your learning roadmap","Track completed topics separately from estimated understanding.")+
  '<div class="card" style="margin-bottom:16px"><div class="row"><div><div class="eyebrow">COMPLETION</div><h1>'+pct(done,topics.length)+'%</h1><p class="muted">'+done+' of '+topics.length+' topics checked off</p></div><span class="badge green">'+esc(state.subject.level)+'</span></div><div style="margin-top:18px">'+progress(pct(done,topics.length),true)+'</div></div>'+
- '<div class="card" style="margin-bottom:16px"><form id="plan-form" class="form-grid"><div class="field"><label for="plan-focus">Customize your plan</label><input id="plan-focus" placeholder="Optional: e.g. prepare for interviews" maxlength="400"></div><button type="submit" class="secondary">Generate personalized roadmap</button></form></div>'+preview+
+ '<div class="card" style="margin-bottom:16px"><form id="plan-form" class="form-grid"><div class="field"><label for="plan-focus">'+(builtIn&&!state.config.llm?"Built-in learning plan":"Customize your plan")+'</label><input id="plan-focus" placeholder="Optional: e.g. prepare for interviews" maxlength="400" '+(builtIn&&!state.config.llm?"disabled":"")+'></div><button type="submit" class="secondary">'+(builtIn&&!state.config.llm?"Review built-in roadmap":"Generate personalized roadmap")+'</button></form></div>'+preview+
+ (lesson?'<section class="card" style="margin-bottom:16px" id="builtin-lesson"><div class="row"><h2>'+esc(lesson.title)+'</h2>'+btn("Close","close-lesson","ghost")+'</div><p class="muted small">Built-in lesson · '+esc(lesson.description)+'</p><div class="answer" style="margin:16px 0">'+esc(lesson.body)+'</div>'+btn("Practice this chapter","practice-topic","secondary",'data-topic="'+esc(lesson.title)+'"')+'</section>':"")+
  '<div class="card"><div class="row"><h2>Topics to learn</h2><span class="muted small">Tick when finished</span></div>'+
  (topics.length?topics.map(t=>'<div class="topic-row '+(t.completed?"done":"")+'"><input type="checkbox" aria-label="Complete '+esc(t.title)+'" data-complete="'+esc(t.id)+'" '+(t.completed?"checked":"")+'><div class="topic-main"><h3>'+esc(t.title)+'</h3><p>'+esc(t.description)+'</p><span class="badge '+(t.mastery!==null?(t.mastery>=75?"green":"orange"):"")+'">'+(t.mastery===null?"Not assessed":"Mastery estimate: "+t.mastery+"%")+'</span></div><div class="actions">'+btn("Study","study-topic","ghost",'data-topic="'+esc(t.title)+'"')+btn("Practice","practice-topic","secondary",'data-topic="'+esc(t.title)+'"')+'</div></div>').join(""):empty("No roadmap yet","Generate a plan above, review it, and approve it to begin tracking."))+'</div>';
 }
@@ -67,7 +74,7 @@ function assessment(){
  let html=heading("Assess your knowledge","Start with 15–20 questions, then practice weak areas and reassess.");
  if(!q&&!r){
   html+='<div class="card"><form id="quiz-form" class="form-grid"><div class="grid two"><div class="field"><label for="quiz-kind">Assessment type</label><select id="quiz-kind"><option value="diagnostic">Diagnostic (estimate level)</option><option value="practice" '+(state.focus?"selected":"")+'>Targeted practice</option><option value="revision">Revision</option></select></div><div class="field"><label for="quiz-count">Questions</label><select id="quiz-count"><option value="20">20 questions</option><option value="15">15 questions</option><option value="10">10 questions</option><option value="5" '+(state.focus?"selected":"")+'>5 questions</option></select></div></div><div class="field"><label for="quiz-focus">Focus (optional)</label><input id="quiz-focus" maxlength="400" placeholder="e.g. graph traversal" value="'+esc(state.focus||"")+'"></div><div class="field"><label for="quiz-document">Source material</label><select id="quiz-document">'+docsOptions(state.quizDoc||"")+'</select></div><button class="primary" type="submit">Generate assessment →</button></form></div>';
-  if(!state.config.llm)html+=note("Demo mode supports a curated DSA question bank; custom topic and document question generation require an LLM key.");
+  if(!state.config.llm)html+=note("Built-in CS subjects have prepared diagnostic and chapter quizzes. Chapter practice uses up to the requested number of available questions. Custom topics and document quizzes require an LLM key.");
  }
  if(q&&!r){
   html+='<div class="card"><div class="row"><h2>'+q.questions.length+' questions</h2>'+btn("Cancel","reset-quiz","ghost")+'</div><form id="answer-form">'+q.questions.map((item,i)=>'<fieldset class="quiz-item" style="border:0;border-bottom:1px solid var(--line);margin:0;padding-inline:0"><legend class="tiny muted">'+esc(item.topic)+' · '+esc(item.difficulty)+'</legend><h3>'+(i+1)+'. '+esc(item.question)+'</h3><div class="options">'+item.options.map((o,j)=>'<label class="option"><input required type="radio" name="q'+i+'" value="'+j+'" '+(q.answers?.[i]===j?"checked":"")+'>'+esc(o)+'</label>').join("")+'</div></fieldset>').join("")+'<button class="primary block" type="submit" style="margin-top:13px">Submit and view feedback</button></form></div>';
@@ -93,7 +100,7 @@ function resources(){
  return heading("Explore learning resources","Find websites, tutorials, videos and tools matched to your subject and level.")+
  '<div class="card"><form id="resource-form" class="form-grid"><div class="field"><label for="resource-focus">Focus topic</label><input id="resource-focus" maxlength="250" placeholder="e.g. BFS tutorials and interactive visualizations" value="'+esc(state.resourceFocus||weak?.topic||"")+'"></div><button class="primary" type="submit">Find relevant resources →</button></form></div>'+
  (data?'<div class="section-title"><h2>Recommendations</h2><span class="badge">'+esc(data.mode)+'</span></div><div class="card stack">'+(data.items.length?data.items.map(r=>'<article class="resource-card"><div class="row"><h3>'+esc(r.title)+'</h3><span class="badge">'+esc(r.type)+'</span></div><p>'+esc(r.description)+'</p><a href="'+safeUrl(r.url)+'" target="_blank" rel="noopener noreferrer">Open resource ↗</a></article>').join(""):empty("No live results","Configure the Tavily API key for web-based resource discovery."))+'</div>':"")+
- note(state.config.search?"Live results are drawn from the search provider; inspect sources for correctness and relevance.":"Without a search key, only curated demo resources are available. Configure TAVILY_API_KEY for live discovery.");
+ note(state.config.search?"Live results are drawn from the search provider; inspect sources for correctness and relevance.":"Without a search key, built-in courses have curated resource links. Configure TAVILY_API_KEY for live discovery.");
 }
 function tutor(){
  const msgs=state.subject.messages;
@@ -101,15 +108,27 @@ function tutor(){
  '<div class="card"><div class="row"><h2>Study conversation</h2><span class="badge">'+esc(state.subject.level)+'</span></div><div class="line"></div><div class="chat-pane" id="chat-pane">'+(msgs.length?msgs.map(m=>'<div class="message '+esc(m.role)+'"><strong class="small">'+(m.role==="student"?"You":"EduHelper")+'</strong>\n'+esc(m.content)+'</div>').join(""):empty("What would you like to learn?","Ask for a simple explanation, a worked example, or help with a topic you find difficult."))+'</div>'+
  (state.tutorResult?'<div class="notice">Tools used: '+esc(state.tutorResult.tools.join(" → "))+'</div>'+sources(state.tutorResult.sources):"")+
  '<form id="tutor-form" class="form-grid"><div class="field"><label for="tutor-doc">Optional source</label><select id="tutor-doc">'+docsOptions()+'</select></div><div class="chat-form"><textarea id="tutor-message" required minlength="2" maxlength="2000" placeholder="Ask EduHelper to teach or help you..." aria-label="Message">'+esc(state.tutorDraft||"")+'</textarea><button class="primary" type="submit">Send →</button></div></form></div>'+
- note(state.config.llm?"AI answers can be incorrect. Check important claims against your course material and sources.":"Demo mode can retrieve uploaded excerpts. Configure an LLM key for full tutoring and web-grounded lessons.");
+ note(state.config.llm?"AI answers can be incorrect. Check important claims against your course material and sources.":"Offline mode can show built-in chapter lessons or retrieve uploaded excerpts. Configure an LLM key for open-ended tutoring and web-grounded lessons.");
 }
 function render(){
  sidebar();
- if(!state.subject&&state.page!=="home"){ main.innerHTML=heading("Create a learning space","Choose a subject to get started.")+empty("No subject selected","Create a new subject or try the offline DSA demo.",btn("Create subject","new-subject")+btn("Try DSA demo","demo","secondary"));return}
+ if(!state.subject&&state.page!=="home"){ main.innerHTML=heading("Create a learning space","Choose a subject to get started.")+empty("No subject selected","Choose a built-in course or create a custom subject.",btn("Create subject","new-subject")+btn("Try DSA demo","demo","secondary"));return}
  main.innerHTML=({home,roadmap,assessment,documents,resources,tutor}[state.page]||home)();
  if(state.page==="tutor"){const el=$("#chat-pane");if(el)el.scrollTop=el.scrollHeight}
 }
-async function run(fn){if(state.busy)return;state.busy=true;main.setAttribute("aria-busy","true");const overlay=document.createElement("div");overlay.className="notice";overlay.textContent="Working…";main.prepend(overlay);document.querySelectorAll("button,input,select,textarea").forEach(el=>{if(!el.disabled){el.disabled=true;el.dataset.busy="true"}});try{await fn();render()}catch(e){toast(e.message);overlay.textContent=e.message;overlay.classList.add("error");setTimeout(()=>overlay.remove(),7000)}finally{state.busy=false;main.removeAttribute("aria-busy");if(overlay.isConnected&&!overlay.classList.contains("error"))overlay.remove();document.querySelectorAll("[data-busy]").forEach(el=>{el.disabled=false;delete el.dataset.busy})}}
+async function run(fn){if(state.busy)return;state.busy=true;main.setAttribute("aria-busy","true");const overlay=document.createElement("div");overlay.className="notice";overlay.textContent="Working…";main.prepend(overlay);document.querySelectorAll("button,input,select,textarea").forEach(el=>{if(!el.disabled){el.disabled=true;el.dataset.busy="true"}});try{await fn();render();if(state.page==="roadmap"&&state.lesson)$("#builtin-lesson")?.scrollIntoView({behavior:"smooth",block:"start"})}catch(e){toast(e.message);overlay.textContent=e.message;overlay.classList.add("error");setTimeout(()=>overlay.remove(),7000)}finally{state.busy=false;main.removeAttribute("aria-busy");if(overlay.isConnected&&!overlay.classList.contains("error"))overlay.remove();document.querySelectorAll("[data-busy]").forEach(el=>{el.disabled=false;delete el.dataset.busy})}}
+async function openBuiltin(name){
+ const existing=state.subjects.find(s=>s.builtin_course===name||s.name.toLowerCase()===name.toLowerCase());
+ if(existing){
+  state.selected=existing.id;resetTransient();await refresh();
+  if(!state.subject.topics.length&&state.subject.builtin_plan?.length){
+   await api(base()+"/roadmap","PUT",{topics:state.subject.builtin_plan});
+   await refresh();
+  }
+  nav("home");
+ }
+ else await create(name);
+}
 async function create(name){const s=await api("/subjects","POST",{name});state.selected=s.id;resetTransient();await refresh();nav("home");toast("Learning space created.")}
 document.addEventListener("click",e=>{
  const el=e.target.closest("[data-nav],[data-action],[data-subject],#new-subject,#close-dialog");if(!el||state.busy)return;
@@ -119,10 +138,17 @@ document.addEventListener("click",e=>{
  if(el.dataset.subject){run(async()=>{state.selected=el.dataset.subject;resetTransient();await refresh();nav("home")});return}
  const action=el.dataset.action;
  if(action?.startsWith("go-")){nav(action.slice(3));return}
- if(action==="demo")run(()=>create(state.config.demo_subject||"Data Structures and Algorithms"));
+ if(action==="demo")run(()=>openBuiltin(state.config.demo_subject||"Data Structures and Algorithms"));
+ if(action==="builtin-subject")run(()=>openBuiltin(el.dataset.name));
+ if(action==="close-lesson"){state.lesson=null;render();return}
  if(action==="discard-plan"){state.preview=null;render()}
  if(action==="reset-quiz"){state.quiz=null;state.result=null;state.focus="";state.quizDoc="";render()}
- if(action==="study-topic"){state.tutorDraft="Teach me "+el.dataset.topic+" at my current level, with an example.";nav("tutor")}
+ if(action==="study-topic"){
+  const topic=el.dataset.topic;
+  if(state.subject.builtin_chapters?.some(t=>t.toLowerCase()===topic.toLowerCase())){
+   run(async()=>{state.lesson=await api(base()+"/lesson?topic="+encodeURIComponent(topic))});
+  }else{state.tutorDraft="Teach me "+topic+" at my current level, with an example.";nav("tutor")}
+ }
  if(action==="practice-topic"){state.quiz=null;state.result=null;state.focus=el.dataset.topic;state.quizDoc="";nav("assessment")}
 });
 document.addEventListener("change",e=>{
@@ -144,4 +170,4 @@ document.addEventListener("submit",e=>{
  if(form.id==="resource-form"){state.resourceFocus=$("#resource-focus").value;run(async()=>{state.resources=await api(base()+"/resources?focus="+encodeURIComponent(state.resourceFocus))});return}
  if(form.id==="tutor-form"){const message=$("#tutor-message").value,document_id=$("#tutor-doc").value||null;run(async()=>{state.tutorResult=await api(base()+"/tutor","POST",{message,document_id});state.tutorDraft="";await refresh()});return}
 });
-(async()=>{try{state.config=await api("/config");await refresh();render()}catch(e){main.innerHTML='<div class="notice error">'+esc(e.message)+'</div>'}})();
+(async()=>{try{state.config=await api("/config");$("#builtin-options").innerHTML=(state.config.builtin_subjects||[]).map(n=>'<option value="'+esc(n)+'"></option>').join("");await refresh();render()}catch(e){main.innerHTML='<div class="notice error">'+esc(e.message)+'</div>'}})();
