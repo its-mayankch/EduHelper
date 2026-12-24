@@ -1,7 +1,7 @@
 "use strict";
 const $ = (s,root=document)=>root.querySelector(s);
 const main=$("#main"), dialog=$("#subject-dialog");
-const state={config:{},subjects:[],subject:null,selected:localStorage.getItem("eduagent_subject"),page:"home",quiz:null,result:null,preview:null,docOutput:null,resources:null,tutorResult:null,busy:false};
+const state={config:{},subjects:[],subject:null,selected:localStorage.getItem("eduhelper_subject"),page:"home",quiz:null,result:null,preview:null,docOutput:null,resources:null,tutorResult:null,busy:false};
 const esc=(v)=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const safeUrl=(url)=>{try{const u=new URL(url);return ["https:","http:"].includes(u.protocol)?esc(u.href):"#"}catch{return "#"}};
 const pct=(n,d)=>d?Math.round(n/d*100):0;
@@ -27,7 +27,7 @@ async function refresh(){
  if(state.selected&&!state.subjects.some(s=>s.id===state.selected))state.selected=null;
  if(!state.selected&&state.subjects.length)state.selected=state.subjects[0].id;
  state.subject=state.selected?await api("/subjects/"+state.selected):null;
- if(state.selected)localStorage.setItem("eduagent_subject",state.selected);
+ if(state.selected)localStorage.setItem("eduhelper_subject",state.selected);
  sidebar();
 }
 function sidebar(){
@@ -46,7 +46,7 @@ function home(){
  let next=topics.find(t=>!t.completed);
  const cards='<div class="grid two">'+modeCard("☷","Learn from study material","Upload lecture notes or PDFs, create structured notes, ask questions and generate grounded quizzes.","go-documents","Upload materials →")+modeCard("◎","Learn from a topic","Take a diagnostic quiz, identify learning gaps, build a roadmap and discover helpful resources.","go-assessment","Start assessment →")+'</div>';
  const weak=attempts.at(-1)?.breakdown?.slice().sort((a,b)=>a.percent-b.percent).slice(0,4)||[];
- return '<div class="hero"><div><div class="eyebrow">PERSONALIZED LEARNING</div><h1>'+ (s?"Ready to keep learning?":"Learn at your own pace.")+'</h1><p>'+(s?'Your active subject is <strong>'+esc(s.name)+'</strong>. Assess your current knowledge, learn the next concept and keep track of your progress.':"Build a study space around any topic or learning material. EduAgent helps you find gaps and plan your next steps.")+'</p><div class="toolbar">'+btn(s?"Continue learning →":"Create a subject →",s?"go-roadmap":"new-subject")+(!s?btn("Try DSA demo","demo","secondary"):"")+'</div></div><div class="hero-art" aria-hidden="true"><span>✧</span></div></div>'+
+ return '<div class="hero"><div><div class="eyebrow">PERSONALIZED LEARNING</div><h1>'+ (s?"Ready to keep learning?":"Learn at your own pace.")+'</h1><p>'+(s?'Your active subject is <strong>'+esc(s.name)+'</strong>. Assess your current knowledge, learn the next concept and keep track of your progress.':"Build a study space around any topic or learning material. EduHelper helps you find gaps and plan your next steps.")+'</p><div class="toolbar">'+btn(s?"Continue learning →":"Create a subject →",s?"go-roadmap":"new-subject")+(!s?btn("Try DSA demo","demo","secondary"):"")+'</div></div><div class="hero-art" aria-hidden="true"><span>✧</span></div></div>'+
  '<div class="grid four">'+metric("Subjects",state.subjects.length,"Active study spaces")+metric("Roadmap completion",pct(done,topics.length)+"%",done+" of "+topics.length+" topics")+metric("Quiz attempts",attempts.length,"In this subject")+metric("Estimated mastery",mastery===null?"—":mastery+"%",assessed.length+" assessed topics")+'</div>'+
  '<div class="section-title"><h2>Start learning</h2>'+btn("+ New subject","new-subject","ghost")+'</div>'+cards+
  '<div class="section-title"><h2>Your next steps</h2></div><div class="split"><div class="card"><div class="row"><h3>Learning roadmap</h3><span class="badge">'+done+'/'+topics.length+'</span></div><div style="margin:15px 0">'+progress(pct(done,topics.length))+'</div>'+
@@ -98,9 +98,9 @@ function resources(){
 function tutor(){
  const msgs=state.subject.messages;
  return heading("Your AI tutor","Learn with examples, ask follow-up questions and get teaching adapted to your current level.")+
- '<div class="card"><div class="row"><h2>Study conversation</h2><span class="badge">'+esc(state.subject.level)+'</span></div><div class="line"></div><div class="chat-pane" id="chat-pane">'+(msgs.length?msgs.map(m=>'<div class="message '+esc(m.role)+'"><strong class="small">'+(m.role==="student"?"You":"EduAgent")+'</strong>\n'+esc(m.content)+'</div>').join(""):empty("What would you like to learn?","Ask for a simple explanation, a worked example, or help with a topic you find difficult."))+'</div>'+
+ '<div class="card"><div class="row"><h2>Study conversation</h2><span class="badge">'+esc(state.subject.level)+'</span></div><div class="line"></div><div class="chat-pane" id="chat-pane">'+(msgs.length?msgs.map(m=>'<div class="message '+esc(m.role)+'"><strong class="small">'+(m.role==="student"?"You":"EduHelper")+'</strong>\n'+esc(m.content)+'</div>').join(""):empty("What would you like to learn?","Ask for a simple explanation, a worked example, or help with a topic you find difficult."))+'</div>'+
  (state.tutorResult?'<div class="notice">Tools used: '+esc(state.tutorResult.tools.join(" → "))+'</div>'+sources(state.tutorResult.sources):"")+
- '<form id="tutor-form" class="form-grid"><div class="field"><label for="tutor-doc">Optional source</label><select id="tutor-doc">'+docsOptions()+'</select></div><div class="chat-form"><textarea id="tutor-message" required minlength="2" maxlength="2000" placeholder="Ask EduAgent to teach or help you..." aria-label="Message">'+esc(state.tutorDraft||"")+'</textarea><button class="primary" type="submit">Send →</button></div></form></div>'+
+ '<form id="tutor-form" class="form-grid"><div class="field"><label for="tutor-doc">Optional source</label><select id="tutor-doc">'+docsOptions()+'</select></div><div class="chat-form"><textarea id="tutor-message" required minlength="2" maxlength="2000" placeholder="Ask EduHelper to teach or help you..." aria-label="Message">'+esc(state.tutorDraft||"")+'</textarea><button class="primary" type="submit">Send →</button></div></form></div>'+
  note(state.config.llm?"AI answers can be incorrect. Check important claims against your course material and sources.":"Demo mode can retrieve uploaded excerpts. Configure an LLM key for full tutoring and web-grounded lessons.");
 }
 function render(){

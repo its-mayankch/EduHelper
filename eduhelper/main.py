@@ -18,7 +18,7 @@ async def lifespan(app):
     db.init()
     yield
 
-app=FastAPI(title="EduAgent",version="1.0.0",lifespan=lifespan)
+app=FastAPI(title="EduHelper",version="1.0.0",lifespan=lifespan)
 
 @app.middleware("http")
 async def session(request: Request, call_next):
@@ -28,15 +28,15 @@ async def session(request: Request, call_next):
     origin=request.headers.get("origin")
     if request.method not in {"GET","HEAD","OPTIONS"} and origin and origin.rstrip("/") != str(request.base_url).rstrip("/"):
         return JSONResponse({"detail":"Cross-origin writes are not permitted."},status_code=403)
-    sid=request.cookies.get("eduagent_session","")
+    sid=request.cookies.get("eduhelper_session","")
     if not re.fullmatch(r"[0-9a-f]{32}",sid):
         sid=db.uid()
     with db.connection() as con:
         con.execute("INSERT OR IGNORE INTO students(id) VALUES(?)",(sid,))
     request.state.student=sid
     res=await call_next(request)
-    if request.cookies.get("eduagent_session")!=sid:
-        res.set_cookie("eduagent_session",sid,httponly=True,samesite="strict",max_age=60*60*24*180,
+    if request.cookies.get("eduhelper_session")!=sid:
+        res.set_cookie("eduhelper_session",sid,httponly=True,samesite="strict",max_age=60*60*24*180,
                        secure=os.getenv("COOKIE_SECURE","false").lower()=="true")
     return res
 

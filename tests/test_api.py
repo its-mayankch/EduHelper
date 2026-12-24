@@ -4,13 +4,13 @@ import unittest
 from unittest.mock import patch
 import fitz
 from fastapi.testclient import TestClient
-from eduagent.main import app
-from eduagent import learning, llm
+from eduhelper.main import app
+from eduhelper import learning, llm
 
-class EduAgentTests(unittest.TestCase):
+class EduHelperTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
-        self.env=patch.dict(os.environ,{"EDUAGENT_DB":self.temp.name+"/test.db","LLM_API_KEY":"","TAVILY_API_KEY":"","EMBEDDING_MODEL":""})
+        self.env=patch.dict(os.environ,{"EDUHELPER_DB":self.temp.name+"/test.db","LLM_API_KEY":"","TAVILY_API_KEY":"","EMBEDDING_MODEL":""})
         self.env.start()
         self.client=TestClient(app)
         self.client.__enter__()
@@ -76,7 +76,7 @@ class EduAgentTests(unittest.TestCase):
         other=TestClient(app)
         self.assertEqual(other.get(self.base).status_code,404)
 
-    def test_no_key_is_honest_and_resources(self):
+    def test_offline_mode_and_resources(self):
         r=self.client.get(self.base+"/resources")
         self.assertEqual(r.json()["mode"],"curated")
         self.assertTrue(r.json()["items"])
@@ -103,7 +103,7 @@ class EduAgentTests(unittest.TestCase):
 
     def test_home_served(self):
         self.assertEqual(self.client.get("/").status_code,200)
-        self.assertIn("EduAgent",self.client.get("/").text)
+        self.assertIn("EduHelper",self.client.get("/").text)
         self.assertEqual(self.client.get("/app.js").status_code,200)
 
 if __name__=="__main__":

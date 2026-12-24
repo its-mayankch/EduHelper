@@ -17,7 +17,7 @@ def loads(x):
 
 @contextmanager
 def connection():
-    path = Path(os.getenv("EDUAGENT_DB", "data/eduagent.db"))
+    path = Path(os.getenv("EDUHELPER_DB", "data/eduhelper.db"))
     path.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(path, timeout=15)
     con.row_factory = sqlite3.Row

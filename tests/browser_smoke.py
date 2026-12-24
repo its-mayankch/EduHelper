@@ -1,0 +1,89 @@
+"""Offline browser smoke test and reproducible screenshots for documentation."""
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+def main():
+    with tempfile.TemporaryDirectory() as temp:
+        env = {**os.environ, "EDUHELPER_DB": str(Path(temp) / "browser.db"),
+               "LLM_API_KEY": "", "TAVILY_API_KEY": "", "EMBEDDING_MODEL": ""}
+        url = "http://127.0.0.1:8765"
+        server = subprocess.Popen([sys.executable, "-m", "uvicorn", "eduhelper.main:app",
+                                   "--host", "127.0.0.1", "--port", "8765"], env=env)
+        try:
+            for _ in range(80):
+                try:
+                    with urllib.request.urlopen(url + "/api/config", timeout=1):
+                        break
+                except OSError:
+                    time.sleep(.25)
+            else:
+                raise RuntimeError("The app did not start")
+            out = Path("screenshots")
+            out.mkdir(exist_ok=True)
+            with sync_playwright() as p:
+                browser = p.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 1440, "height": 960},
+                                        device_scale_factor=1)
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.goto(url)
+                page.get_by_role("button", name="Try DSA demo").click()
+                page.get_by_text("Ready to keep learning?").wait_for()
+                page.get_by_role("button", name="Assessments").click()
+                page.locator("#quiz-count").select_option("15")
+                page.get_by_role("button", name="Generate assessment").click()
+                page.get_by_text("15 questions", exact=True).wait_for()
+                for i in range(15):
+                    page.locator(f'input[name=q{i}][value="{i % 4}"]').check()
+                page.get_by_role("button", name="Submit and view feedback").click()
+                page.get_by_text("ASSESSMENT RESULT").wait_for()
+                page.screenshot(path=str(out / "assessment.png"))
+                page.get_by_role("button", name="Build roadmap").click()
+                page.get_by_role("button", name="Generate personalized roadmap").click()
+                page.get_by_text("Review your proposed plan").wait_for()
+                page.get_by_role("button", name="Approve and save roadmap").click()
+                page.get_by_text("0 of 6 topics checked off").wait_for()
+                page.get_by_role("checkbox", name="Complete Arrays", exact=True).check()
+                page.get_by_text("1 of 6 topics checked off").wait_for()
+                page.get_by_role("checkbox", name="Complete Linked lists", exact=True).check()
+                page.get_by_text("2 of 6 topics checked off").wait_for()
+                page.screenshot(path=str(out / "roadmap.png"))
+                page.reload()
+                page.get_by_text("Ready to keep learning?").wait_for()
+                page.screenshot(path=str(out / "dashboard.png"))
+                page.get_by_role("button", name="Learning roadmap").click()
+                page.get_by_text("2 of 6 topics checked off").wait_for()
+                page.get_by_role("button", name="Study materials").click()
+                page.get_by_label("Choose study material").set_input_files("examples/graph_notes.txt")
+                page.get_by_role("button", name="Upload and index").click()
+                page.get_by_text("Indexed", exact=True).wait_for()
+                page.locator("#doc-task").select_option("answer")
+                page.locator("#doc-focus").fill("Breadth-first search queue")
+                page.get_by_role("button", name="Generate study material").click()
+                page.get_by_role("heading", name="Sources").wait_for()
+                page.get_by_role("button", name="Explore resources").click()
+                page.get_by_role("button", name="Find relevant resources").click()
+                page.get_by_role("heading", name="VisuAlgo").wait_for()
+                page.get_by_role("button", name="AI tutor").click()
+                page.locator("#tutor-message").fill("How does BFS use a queue?")
+                page.get_by_role("button", name="Send").click()
+                page.get_by_text("Tools used: retrieve_documents").wait_for()
+                assert not errors, errors
+                browser.close()
+            print("Browser smoke test passed; screenshots saved.")
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+
+if __name__ == "__main__":
+    main()
