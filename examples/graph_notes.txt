@@ -1,0 +1,16 @@
+Graph algorithm lecture notes
+
+Graph representation
+A graph consists of a set of vertices and a set of edges. A directed edge has a direction, whereas an undirected edge represents a symmetric connection. An adjacency list stores neighbors for each vertex and uses O(V + E) space. An adjacency matrix stores the presence or weight of every possible vertex pair and uses O(V^2) space.
+
+Breadth-first search (BFS)
+BFS explores vertices by distance from a starting vertex. Initialize a queue with the start, mark it visited, and repeatedly dequeue a vertex and enqueue its unvisited neighbors. In an unweighted graph, BFS computes shortest path distances in O(V + E) time.
+
+Depth-first search (DFS)
+DFS recursively explores a neighbor until it reaches a dead end, then backtracks. An explicit stack can replace recursion. DFS can identify connected components, support cycle detection and produce finishing times. With an adjacency list, DFS runs in O(V + E) time.
+
+Topological sorting
+A topological ordering lists vertices so every directed edge points from an earlier vertex to a later one. It exists if and only if a directed graph is acyclic. Kahn's algorithm repeatedly removes vertices with zero indegree.
+
+Dijkstra's algorithm
+Dijkstra computes single-source shortest paths in graphs with nonnegative edge weights. It uses a priority queue to repeatedly select a vertex with the smallest tentative distance, then relaxes edges. Negative edge weights invalidate the usual greedy guarantee.

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="EduAgent — your adaptive study workspace">
+<title>EduAgent • Your learning workspace</title>
+<link rel="stylesheet" href="/styles.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar">
+  <a class="brand" href="#" data-nav="home"><span class="logo">E<span>.</span></span><span>EduAgent<small>YOUR LEARNING SPACE</small></span></a>
+  <div class="nav-label">WORKSPACE</div>
+  <nav id="nav">
+    <button data-nav="home" class="nav-btn active"><span>⌂</span> Overview</button>
+    <button data-nav="roadmap" class="nav-btn"><span>▤</span> Learning roadmap</button>
+    <button data-nav="assessment" class="nav-btn"><span>☑</span> Assessments</button>
+    <button data-nav="documents" class="nav-btn"><span>▧</span> Study materials</button>
+    <button data-nav="resources" class="nav-btn"><span>↗</span> Explore resources</button>
+    <button data-nav="tutor" class="nav-btn"><span>✧</span> AI tutor</button>
+  </nav>
+  <div class="subject-head"><div class="nav-label">MY SUBJECTS</div><button class="icon-btn" id="new-subject" aria-label="Add subject">+</button></div>
+  <div id="subjects"></div>
+  <div class="side-bottom"><div class="mode-status" id="status"><span class="dot"></span> Connecting…</div><span class="muted tiny">Your progress stays on this device's browser session.</span></div>
+</aside>
+<main>
+<header class="topbar"><div id="breadcrumb">Workspace / Overview</div><span class="profile"><span class="avatar">S</span> Student workspace</span></header>
+<div class="content" id="main" aria-live="polite"><p>Loading your workspace…</p></div>
+</main>
+</div>
+<div id="toast" role="status"></div>
+<dialog id="subject-dialog">
+<form id="subject-form"><div class="dialog-title"><h2>Start a subject</h2><button type="button" class="icon-btn" id="close-dialog" aria-label="Close">×</button></div>
+<p class="muted">Add a topic or a whole subject to create your personal study space.</p>
+<label for="subject-name">Subject or topic</label>
+<input id="subject-name" maxlength="160" minlength="2" required placeholder="e.g. Data Structures and Algorithms">
+<button class="primary block" type="submit">Create learning space →</button>
+</form>
+</dialog>
+</body></html>
